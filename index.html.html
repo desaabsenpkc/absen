@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Absensi Aparatur Desa</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#f6f7f4;--card:#fff;--tx:#1d2a22;--mut:#66736b;--ac:#1f7a4d;--acx:#fff;--bd:#dde2dc;--bad:#b3402a}
+@media (prefers-color-scheme:dark){:root{--bg:#121815;--card:#1b241f;--tx:#e8eee9;--mut:#93a29a;--ac:#4cc38a;--acx:#0c1a12;--bd:#2c3a32;--bad:#ef8a73}}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,sans-serif}
+main{max-width:520px;margin:0 auto;padding:16px}h1{font-size:20px;margin:4px 0 12px}
+nav{display:flex;gap:6px;margin-bottom:14px}
+nav button{flex:1;padding:10px;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;font:inherit}
+nav button.on{background:var(--ac);color:var(--acx);border-color:var(--ac)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:12px}
+input,select{width:100%;box-sizing:border-box;padding:12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit;margin:6px 0}
+.btn{width:100%;padding:13px;border:0;border-radius:10px;background:var(--ac);color:var(--acx);font:600 16px system-ui;margin-top:6px}
+.btn.s{background:transparent;color:var(--ac);border:1px solid var(--ac)}
+video{width:100%;border-radius:12px;background:#000;display:none}
+.msg{margin-top:10px;font-weight:600}.bad{color:var(--bad)}.ok{color:var(--ac)}.mut{color:var(--mut);font-size:14px}
+#qr{display:flex;justify-content:center;background:#fff;padding:14px;border-radius:12px}.big{font:700 22px ui-monospace,monospace;text-align:center;margin-top:8px}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px 6px;border-bottom:1px solid var(--bd);text-align:left;white-space:nowrap}.t{color:var(--bad)}
+@media print{nav,h1,.noprint{display:none}}
+</style></head><body><main>
+<h1>Absensi Aparatur Desa</h1>
+<nav><button id="n0" class="on">Absen</button><button id="n1">Admin</button></nav>
+<section id="v0"><div class="card">
+ <label class="mut">Nama aparatur</label><select id="nama"><option>Memuat…</option></select>
+ <button class="btn" id="scan" style="padding:18px;font-size:19px">Absen Sekarang</button>
+ <p class="mut" id="knote"></p>
+ <label class="mut" style="display:block;margin-top:14px">Tidak masuk hari ini?</label>
+ <input id="ket" placeholder="Keterangan (opsional)">
+ <div style="display:flex;gap:8px"><button class="btn s" id="izin">Izin</button><button class="btn s" id="sakit">Sakit</button></div>
+ <div id="msg" class="msg"></div></div></section>
+<section id="v1" style="display:none">
+ <div class="card noprint" id="login"><input id="pin" type="password" inputmode="numeric" placeholder="PIN admin"><button class="btn" id="masuk">Masuk</button><div id="amsg" class="msg"></div></div>
+ <div id="panel" style="display:none">
+  <div class="card"><div id="qr"></div><div class="big" id="kd"></div><button class="btn" id="shareqr">Bagikan QR</button>
+   <p class="mut">QR tetap. Screenshot atau cetak (Ctrl+P) lalu tempel di dinding kantor.</p></div>
+  <div class="card noprint"><b>Hari ini</b><div id="sum" class="mut"></div>
+   <div class="tw"><table><tbody id="rows"></tbody></table></div></div>
+  <div class="card noprint"><button class="btn s" id="setloc">Jadikan lokasi saya sebagai lokasi kantor</button>
+   <div class="mut" id="rad"></div><label class="mut" style="display:block;margin-top:12px">Rekap bulanan</label>
+   <input id="bln" type="month"><button class="btn" id="xl">Unduh Excel bulanan</button></div>
+ </div></section>
+</main><script>
+const API="https://script.google.com/macros/s/AKfycbzMDo2iWi439cz4xjIijU82vDPaocUSJui1WGdz2ujnduglOBrAbU8Btf2PLF5HJSYZNA/exec";
+const $=id=>document.getElementById(id),p2=n=>String(n).padStart(2,"0");
+const get=async q=>(await fetch(API+"?"+new URLSearchParams(q))).json();
+const post=async b=>(await fetch(API,{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify(b)})).json();
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())};
+let pin="",stream=null;
+[0,1].forEach(i=>$("n"+i).onclick=()=>{[0,1].forEach(j=>{$("v"+j).style.display=j===i?"":"none";$("n"+j).classList.toggle("on",j===i)})});
+function say(t,ok,el="msg"){$(el).textContent=t;$(el).className="msg "+(ok?"ok":"bad")}
+$("bln").value=today().slice(0,7);
+
+(async()=>{try{const r=await get({aksi:"init"}),s=$("nama");s.innerHTML="<option value=''>Pilih nama Anda</option>";
+ r.staff.forEach(x=>{const o=document.createElement("option");o.value=x.nama;o.textContent=x.nama+(x.jabatan?" ("+x.jabatan+")":"");s.appendChild(o)});
+ try{s.value=localStorage.getItem("nama")||""}catch(e){}}catch(e){$("nama").innerHTML="<option>Gagal terhubung. Cek URL API.</option>"}})();
+
+const gps=()=>new Promise((a,b)=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>a(p.coords),b,{enableHighAccuracy:true,timeout:12000}):b());
+let KODE="";try{const m=location.hash.match(/^#k-(\d{6})$/);if(m){KODE=m[1];localStorage.setItem("kode",KODE)}else KODE=localStorage.getItem("kode")||""}catch(e){}
+async function submit(kode){
+ const nama=$("nama").value;if(!nama)return say("Pilih nama Anda dulu.");if(!kode)return say("Scan QR di dinding kantor dulu, lalu coba lagi.");
+ say("Memeriksa lokasi…",true);let g;try{g=await gps()}catch(e){return say("Aktifkan dan izinkan lokasi (GPS).")}
+ try{const r=await post({aksi:"absen",nama,kode,lat:g.latitude,lng:g.longitude});say(r.pesan,r.ok);if(r.ok)try{localStorage.setItem("nama",nama)}catch(e){}}catch(e){say("Gagal terhubung ke server.")}}
+async function lapor(status){const nama=$("nama").value;if(!nama)return say("Pilih nama Anda dulu.");
+ try{const r=await post({aksi:"lapor",nama,status,ket:$("ket").value});say(r.pesan,r.ok)}catch(e){say("Gagal terhubung ke server.")}}
+$("izin").onclick=()=>lapor("Izin");$("sakit").onclick=()=>lapor("Sakit");
+$("scan").onclick=()=>submit(KODE);
+// admin
+async function load(bulan){return get({aksi:"data",bulan,pin})}
+$("masuk").onclick=async()=>{pin=$("pin").value;say("Memuat…",true,"amsg");
+ try{const r=await load(today().slice(0,7));if(!r.ok)return say(r.pesan||"Gagal.",false,"amsg");
+  $("login").style.display="none";$("panel").style.display="";
+  const q=qrcode(0,"M");q.addData(location.href.split("#")[0]+"#k-"+r.kode);q.make();$("qr").innerHTML=q.createSvgTag(7,0);$("kd").textContent=r.kode;$("rad").textContent="Radius absen: "+r.radius+" m (ubah di sheet Pengaturan)";
+  const t=today(),list=r.rows.filter(x=>x.tanggal===t).sort((a,b)=>a.jam.localeCompare(b.jam)),ada=new Set(list.map(x=>x.nama));
+  $("sum").textContent=list.filter(x=>x.status==="Hadir"||x.status==="Terlambat").length+" hadir, "+list.filter(x=>x.status==="Terlambat").length+" terlambat, "+list.filter(x=>x.status==="Izin"||x.status==="Sakit").length+" izin/sakit, "+r.staff.filter(s=>!ada.has(s.nama)).length+" belum absen";
+  const tb=$("rows");tb.innerHTML="";const add=(a,b,c)=>{const tr=document.createElement("tr");[a,b,c].forEach((v,i)=>{const td=document.createElement("td");td.textContent=v;if(c==="Terlambat"&&i===2)td.className="t";tr.appendChild(td)});tb.appendChild(tr)};
+  list.forEach(x=>add(x.nama,x.jam,x.status));r.staff.filter(s=>!ada.has(s.nama)).forEach(s=>add(s.nama,"-","Belum absen"));
+ }catch(e){say("Gagal terhubung ke server.",false,"amsg")}};
+$("setloc").onclick=async()=>{try{const g=await gps(),r=await post({aksi:"lokasi",pin,lat:g.latitude,lng:g.longitude});alert(r.pesan)}catch(e){alert("GPS tidak tersedia.")}};
+$("xl").onclick=async()=>{try{
+ const b=$("bln").value,r=await load(b);if(!r.ok)return alert(r.pesan);
+ const [Y,M]=b.split("-").map(Number),n=new Date(Y,M,0).getDate(),rec=r.rows,names=r.staff.map(s=>s.nama);rec.forEach(x=>{if(!names.includes(x.nama))names.push(x.nama)});
+ const hdr=["No","Nama","Jabatan"];for(let i=1;i<=n;i++)hdr.push(i);hdr.push("Hadir","Terlambat","Izin","Sakit","Tidak Hadir");
+ const rows=[["Rekap Absensi Aparatur Desa - "+b],["H=Hadir, T=Terlambat, I=Izin, S=Sakit, - = Tanpa keterangan (hari kerja Senin-Jumat)"],[],hdr];
+ names.forEach((nm,k)=>{const jb=(r.staff.find(s=>s.nama===nm)||{}).jabatan||"",row=[k+1,nm,jb];let h=0,t=0,iz=0,sk=0,a=0;
+  for(let i=1;i<=n;i++){const dt=new Date(Y,M-1,i),w=dt.getDay(),x=rec.find(y=>y.nama===nm&&y.tanggal===b+"-"+p2(i));
+   if(x){const q=x.status;row.push({Terlambat:"T",Izin:"I",Sakit:"S"}[q]||"H");if(q==="Terlambat")t++;else if(q==="Izin")iz++;else if(q==="Sakit")sk++;else h++}
+   else if(w!==0&&w!==6&&dt<=new Date()){row.push("-");a++}else row.push("")}
+  row.push(h+t,t,iz,sk,a);rows.push(row)});
+ const det=[["Tanggal","Nama","Jam","Status","Jarak (m)","Keterangan"]].concat(rec.sort((a,c)=>(a.tanggal+a.jam).localeCompare(c.tanggal+c.jam)).map(x=>[x.tanggal,x.nama,x.jam,x.status,x.jarak,x.ket]));
+ const wb=XLSX.utils.book_new(),w1=XLSX.utils.aoa_to_sheet(rows);w1["!cols"]=[{wch:5},{wch:24},{wch:20}];XLSX.utils.book_append_sheet(wb,w1,"Rekap");
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(det),"Detail");XLSX.writeFile(wb,"absensi-desa-"+b+".xlsx");
+}catch(e){alert("Gagal membuat Excel.")}};
+$("shareqr").onclick=async()=>{try{const img=new Image();img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent($("qr").innerHTML);await img.decode();
+ const c=document.createElement("canvas");c.width=c.height=700;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,700,700);x.imageSmoothingEnabled=false;x.drawImage(img,40,40,620,620);
+ const blob=await new Promise(r=>c.toBlob(r,"image/png")),f=new File([blob],"qr-absensi-desa.png",{type:"image/png"});
+ if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f]});else{const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=f.name;a.click()}}catch(e){alert("Screenshot saja QR-nya lalu kirim.")}};
+</script></body></html>
